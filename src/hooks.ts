@@ -1,14 +1,43 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { OrderCreateRequest, OrderCreateResponse, OrderStatusResponse, TapsilatSDK } from '@tapsilat/tapsilat-js';
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import type {
+  OrderCreateRequest,
+  OrderCreateResponse,
+  OrderStatusResponse,
+  Order,
+  PaginatedResponse,
+  OrderRefundRequest,
+  OrderRefundResponse,
+  OrderPaymentDetail,
+  OrderPaymentTermCreateDTO,
+  PaymentTermResponse,
+  OrderPaymentTermUpdateDTO,
+  PaymentTermDeleteRequest,
+  OrderTermRefundRequest,
+  PaymentTermRefundResponse,
+  PaymentTermTerminateRequest,
+  OrderTerminateRequest,
+  OrderTerminateResponse,
+  SubscriptionCreateRequest,
+  SubscriptionCreateResponse,
+  SubscriptionGetRequest,
+  SubscriptionDetail,
+  SubscriptionCancelRequest,
+  SubscriptionRedirectRequest,
+  SubscriptionRedirectResponse,
+  OrganizationSettings,
+  TapsilatSDK,
+  APIResponse,
+} from "@tapsilat/tapsilat-js";
 
-import { TapsilatContext, type TapsilatContextValue } from './context';
-import { toError } from './utils';
+import { TapsilatContext, type TapsilatContextValue } from "./context";
+import { OrderAccountingRequest, OrderPostAuthRequest } from "./types";
+import { toError } from "./utils";
 
 export const useTapsilat = (): TapsilatContextValue => {
   const context = useContext(TapsilatContext);
 
   if (!context) {
-    throw new Error('useTapsilat must be used inside a <TapsilatProvider>.');
+    throw new Error("useTapsilat must be used inside a <TapsilatProvider>.");
   }
 
   return context;
@@ -27,6 +56,48 @@ export interface UseTapsilatOrderResult {
   status: AsyncResult<OrderStatusResponse>;
   createOrder: (payload: OrderCreateRequest) => Promise<OrderCreateResponse>;
   fetchOrderStatus: (referenceId: string) => Promise<OrderStatusResponse>;
+  fetchOrder: (referenceId: string) => Promise<Order>;
+  listOrders: (params?: {
+    page?: number;
+    per_page?: number;
+    start_date?: string;
+    end_date?: string;
+    status?: string;
+    organization_id?: string;
+    related_reference_id?: string;
+  }) => Promise<PaginatedResponse<Order>>;
+  cancelOrder: (referenceId: string) => Promise<Order>;
+  refundOrder: (data: OrderRefundRequest) => Promise<OrderRefundResponse>;
+  refundAllOrder: (referenceId: string) => Promise<OrderRefundResponse>;
+  terminateOrder: (
+    data: OrderTerminateRequest
+  ) => Promise<OrderTerminateResponse>;
+  fetchOrderPaymentDetails: (
+    referenceId: string,
+    conversationId?: string
+  ) => Promise<OrderPaymentDetail[]>;
+  fetchOrderTransactions: (referenceId: string) => Promise<any[]>;
+  fetchOrderSubmerchants: (params?: {
+    page?: number;
+    per_page?: number;
+  }) => Promise<any>;
+  fetchCheckoutUrl: (referenceId: string) => Promise<string>;
+  fetchOrderByConversationId: (conversationId: string) => Promise<Order>;
+  manualCallback: (
+    referenceId: string,
+    conversationId?: string
+  ) => Promise<any>;
+  relatedUpdate: (
+    referenceId: string,
+    relatedReferenceId: string
+  ) => Promise<any>;
+  accountingOrder: (
+    request: OrderAccountingRequest
+  ) => Promise<APIResponse<unknown>>;
+  postAuthOrder: (
+    request: OrderPostAuthRequest
+  ) => Promise<APIResponse<unknown>>;
+  listSystemOrderStatuses: () => Promise<APIResponse<unknown>>;
 }
 
 export const useTapsilatOrder = (): UseTapsilatOrderResult => {
@@ -40,10 +111,14 @@ export const useTapsilatOrder = (): UseTapsilatOrderResult => {
     };
   }, []);
 
-  const [orderResult, setOrderResult] = useState<AsyncResult<OrderCreateResponse>>({ loading: false });
-  const [statusResult, setStatusResult] = useState<AsyncResult<OrderStatusResponse>>({ loading: false });
+  const [orderResult, setOrderResult] = useState<
+    AsyncResult<OrderCreateResponse>
+  >({ loading: false });
+  const [statusResult, setStatusResult] = useState<
+    AsyncResult<OrderStatusResponse>
+  >({ loading: false });
 
-  const createOrder = useCallback<UseTapsilatOrderResult['createOrder']>(
+  const createOrder = useCallback<UseTapsilatOrderResult["createOrder"]>(
     async (payload) => {
       setOrderResult({ loading: true });
       try {
@@ -53,7 +128,7 @@ export const useTapsilatOrder = (): UseTapsilatOrderResult => {
         }
         return response;
       } catch (error) {
-        const err = toError(error, 'Failed to create Tapsilat order.');
+        const err = toError(error, "Failed to create Tapsilat order.");
         if (mountedRef.current) {
           setOrderResult({ loading: false, error: err });
         }
@@ -63,7 +138,9 @@ export const useTapsilatOrder = (): UseTapsilatOrderResult => {
     [client]
   );
 
-  const fetchOrderStatus = useCallback<UseTapsilatOrderResult['fetchOrderStatus']>(
+  const fetchOrderStatus = useCallback<
+    UseTapsilatOrderResult["fetchOrderStatus"]
+  >(
     async (referenceId) => {
       setStatusResult({ loading: true });
       try {
@@ -73,7 +150,7 @@ export const useTapsilatOrder = (): UseTapsilatOrderResult => {
         }
         return response;
       } catch (error) {
-        const err = toError(error, 'Failed to fetch Tapsilat order status.');
+        const err = toError(error, "Failed to fetch Tapsilat order status.");
         if (mountedRef.current) {
           setStatusResult({ loading: false, error: err });
         }
@@ -83,11 +160,292 @@ export const useTapsilatOrder = (): UseTapsilatOrderResult => {
     [client]
   );
 
+  const fetchOrder = useCallback(
+    async (referenceId: string) => {
+      return client.getOrder(referenceId);
+    },
+    [client]
+  );
+
+  const listOrders = useCallback(
+    async (params?: {
+      page?: number;
+      per_page?: number;
+      start_date?: string;
+      end_date?: string;
+      status?: string;
+      organization_id?: string;
+      related_reference_id?: string;
+    }) => {
+      return client.getOrders(params);
+    },
+    [client]
+  );
+
+  const cancelOrder = useCallback(
+    async (referenceId: string) => {
+      return client.cancelOrder(referenceId);
+    },
+    [client]
+  );
+
+  const refundOrder = useCallback(
+    async (data: OrderRefundRequest) => {
+      return client.refundOrder(data);
+    },
+    [client]
+  );
+
+  const refundAllOrder = useCallback(
+    async (referenceId: string) => {
+      return client.refundAllOrder(referenceId);
+    },
+    [client]
+  );
+
+  const terminateOrder = useCallback(
+    async (data: OrderTerminateRequest) => {
+      return client.terminateOrder(data);
+    },
+    [client]
+  );
+
+  const fetchOrderPaymentDetails = useCallback(
+    async (referenceId: string, conversationId?: string) => {
+      return client.getOrderPaymentDetails(referenceId, conversationId);
+    },
+    [client]
+  );
+
+  const fetchOrderTransactions = useCallback(
+    async (referenceId: string) => {
+      return client.getOrderTransactions(referenceId);
+    },
+    [client]
+  );
+
+  const fetchOrderSubmerchants = useCallback(
+    async (params?: { page?: number; per_page?: number }) => {
+      return client.getOrderSubmerchants(params);
+    },
+    [client]
+  );
+
+  const fetchCheckoutUrl = useCallback(
+    async (referenceId: string) => {
+      return client.getCheckoutUrl(referenceId);
+    },
+    [client]
+  );
+
+  const fetchOrderByConversationId = useCallback(
+    async (conversationId: string) => {
+      return client.getOrderByConversationId(conversationId);
+    },
+    [client]
+  );
+
+  const manualCallback = useCallback(
+    async (referenceId: string, conversationId?: string) => {
+      return client.orderManualCallback(referenceId, conversationId);
+    },
+    [client]
+  );
+
+  const relatedUpdate = useCallback(
+    async (referenceId: string, relatedReferenceId: string) => {
+      return client.orderRelatedUpdate(referenceId, relatedReferenceId);
+    },
+    [client]
+  );
+
+  const accountingOrder = useCallback(
+    async (request: OrderAccountingRequest) => {
+      return client.orderAccounting(request);
+    },
+    [client]
+  );
+
+  const postAuthOrder = useCallback(
+    async (request: OrderPostAuthRequest) => {
+      return client.orderPostAuth(request);
+    },
+    [client]
+  );
+
+  const listSystemOrderStatuses = useCallback(async () => {
+    return client.getSystemOrderStatuses();
+  }, [client]);
+
   return {
     order: orderResult,
     status: statusResult,
     createOrder,
     fetchOrderStatus,
+    fetchOrder,
+    listOrders,
+    cancelOrder,
+    refundOrder,
+    refundAllOrder,
+    terminateOrder,
+    fetchOrderPaymentDetails,
+    fetchOrderTransactions,
+    fetchOrderSubmerchants,
+    fetchCheckoutUrl,
+    fetchOrderByConversationId,
+    manualCallback,
+    relatedUpdate,
+    accountingOrder,
+    postAuthOrder,
+    listSystemOrderStatuses,
+  };
+};
+
+export interface UseTapsilatPaymentTermResult {
+  createTerm: (data: OrderPaymentTermCreateDTO) => Promise<PaymentTermResponse>;
+  updateTerm: (data: OrderPaymentTermUpdateDTO) => Promise<PaymentTermResponse>;
+  deleteTerm: (data: PaymentTermDeleteRequest) => Promise<PaymentTermResponse>;
+  refundTerm: (
+    data: OrderTermRefundRequest
+  ) => Promise<PaymentTermRefundResponse>;
+  terminateTerm: (
+    data: PaymentTermTerminateRequest
+  ) => Promise<PaymentTermResponse>;
+  fetchTerm: (termReferenceId: string) => Promise<any>;
+}
+
+export const useTapsilatPaymentTerm = (): UseTapsilatPaymentTermResult => {
+  const { client } = useTapsilat();
+
+  const createTerm = useCallback(
+    async (data: OrderPaymentTermCreateDTO) => {
+      return client.createOrderTerm(data);
+    },
+    [client]
+  );
+
+  const updateTerm = useCallback(
+    async (data: OrderPaymentTermUpdateDTO) => {
+      return client.updateOrderTerm(data);
+    },
+    [client]
+  );
+
+  const deleteTerm = useCallback(
+    async (data: PaymentTermDeleteRequest) => {
+      return client.deleteOrderTerm(data);
+    },
+    [client]
+  );
+
+  const refundTerm = useCallback(
+    async (data: OrderTermRefundRequest) => {
+      return client.refundOrderTerm(data);
+    },
+    [client]
+  );
+
+  const terminateTerm = useCallback(
+    async (data: PaymentTermTerminateRequest) => {
+      return client.terminateOrderTerm(data);
+    },
+    [client]
+  );
+
+  const fetchTerm = useCallback(
+    async (termReferenceId: string) => {
+      return client.getOrderTerm(termReferenceId);
+    },
+    [client]
+  );
+
+  return {
+    createTerm,
+    updateTerm,
+    deleteTerm,
+    refundTerm,
+    terminateTerm,
+    fetchTerm,
+  };
+};
+
+export interface UseTapsilatSubscriptionResult {
+  createSubscription: (
+    request: SubscriptionCreateRequest
+  ) => Promise<SubscriptionCreateResponse>;
+  fetchSubscription: (
+    request: SubscriptionGetRequest
+  ) => Promise<SubscriptionDetail>;
+  listSubscriptions: (params?: {
+    page?: number;
+    per_page?: number;
+  }) => Promise<PaginatedResponse<any>>;
+  cancelSubscription: (request: SubscriptionCancelRequest) => Promise<any>;
+  redirectSubscription: (
+    request: SubscriptionRedirectRequest
+  ) => Promise<SubscriptionRedirectResponse>;
+}
+
+export const useTapsilatSubscription = (): UseTapsilatSubscriptionResult => {
+  const { client } = useTapsilat();
+
+  const createSubscription = useCallback(
+    async (request: SubscriptionCreateRequest) => {
+      return client.createSubscription(request);
+    },
+    [client]
+  );
+
+  const fetchSubscription = useCallback(
+    async (request: SubscriptionGetRequest) => {
+      return client.getSubscription(request);
+    },
+    [client]
+  );
+
+  const listSubscriptions = useCallback(
+    async (params?: { page?: number; per_page?: number }) => {
+      return client.listSubscriptions(params);
+    },
+    [client]
+  );
+
+  const cancelSubscription = useCallback(
+    async (request: SubscriptionCancelRequest) => {
+      return client.cancelSubscription(request);
+    },
+    [client]
+  );
+
+  const redirectSubscription = useCallback(
+    async (request: SubscriptionRedirectRequest) => {
+      return client.redirectSubscription(request);
+    },
+    [client]
+  );
+
+  return {
+    createSubscription,
+    fetchSubscription,
+    listSubscriptions,
+    cancelSubscription,
+    redirectSubscription,
+  };
+};
+
+export interface UseTapsilatOrganizationResult {
+  fetchSettings: () => Promise<OrganizationSettings>;
+}
+
+export const useTapsilatOrganization = (): UseTapsilatOrganizationResult => {
+  const { client } = useTapsilat();
+
+  const fetchSettings = useCallback(async () => {
+    return client.getOrganizationSettings();
+  }, [client]);
+
+  return {
+    fetchSettings,
   };
 };
 
@@ -108,22 +466,32 @@ export interface UseTapsilatWebhookResult {
 
 export const useTapsilatWebhook = (): UseTapsilatWebhookResult => {
   const { client } = useTapsilat();
-  const [verification, setVerification] = useState<UseTapsilatWebhookResult['lastVerification']>();
+  const [verification, setVerification] =
+    useState<UseTapsilatWebhookResult["lastVerification"]>();
   const [error, setError] = useState<Error>();
 
-  const verifyWebhook = useCallback<UseTapsilatWebhookResult['verifyWebhook']>(
+  const verifyWebhook = useCallback<UseTapsilatWebhookResult["verifyWebhook"]>(
     async (input) => {
       try {
-        if (typeof client.verifyWebhook !== 'function') {
-          throw new Error('verifyWebhook is unavailable in the installed @tapsilat/tapsilat-js version.');
+        if (typeof client.verifyWebhook !== "function") {
+          throw new Error(
+            "verifyWebhook is unavailable in the installed @tapsilat/tapsilat-js version."
+          );
         }
 
-        const isValid = await client.verifyWebhook(input.payload, input.signature, input.secret);
+        const isValid = await client.verifyWebhook(
+          input.payload,
+          input.signature,
+          input.secret
+        );
         setVerification({ isValid: Boolean(isValid), payload: input });
         setError(undefined);
         return Boolean(isValid);
       } catch (err) {
-        const errorObject = toError(err, 'Failed to verify Tapsilat webhook payload.');
+        const errorObject = toError(
+          err,
+          "Failed to verify Tapsilat webhook payload."
+        );
         setError(errorObject);
         throw errorObject;
       }
@@ -134,7 +502,7 @@ export const useTapsilatWebhook = (): UseTapsilatWebhookResult => {
   return { verifyWebhook, lastVerification: verification, error };
 };
 
-type HealthCheckResult = Awaited<ReturnType<TapsilatSDK['healthCheck']>>;
+type HealthCheckResult = Awaited<ReturnType<TapsilatSDK["healthCheck"]>>;
 
 export interface UseTapsilatHealthResult {
   checkHealth: () => Promise<HealthCheckResult>;
@@ -145,7 +513,7 @@ export interface UseTapsilatHealthResult {
 
 export const useTapsilatHealth = (): UseTapsilatHealthResult => {
   const { client } = useTapsilat();
-  const [result, setResult] = useState<UseTapsilatHealthResult['result']>();
+  const [result, setResult] = useState<UseTapsilatHealthResult["result"]>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error>();
   const mountedRef = useRef(true);
@@ -162,8 +530,10 @@ export const useTapsilatHealth = (): UseTapsilatHealthResult => {
       setLoading(true);
     }
     try {
-      if (typeof client.healthCheck !== 'function') {
-        throw new Error('healthCheck is unavailable in the installed @tapsilat/tapsilat-js version.');
+      if (typeof client.healthCheck !== "function") {
+        throw new Error(
+          "healthCheck is unavailable in the installed @tapsilat/tapsilat-js version."
+        );
       }
 
       const response = await client.healthCheck();
@@ -173,7 +543,7 @@ export const useTapsilatHealth = (): UseTapsilatHealthResult => {
       }
       return response;
     } catch (err) {
-      const errorObject = toError(err, 'Failed to call Tapsilat health check.');
+      const errorObject = toError(err, "Failed to call Tapsilat health check.");
       if (mountedRef.current) {
         setError(errorObject);
       }
